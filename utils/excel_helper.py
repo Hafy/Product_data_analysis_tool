@@ -327,7 +327,7 @@ def write_time_summary_to_excel(headers, data_rows, merges, output_path: Path):
 
     :param headers:   [row1, row2, row3]，每行是 list，长度 = 总列数
     :param data_rows: [[IP, dt, dt, ...], ...]
-    :param merges:    [{"range": "A1:A3", "value": "BMCip地址"}, ...]
+    :param merges:    [{"range": "A1:A3", "value": "BMC IP地址"}, ...]
     :param output_path: 输出路径
     """
     from openpyxl import Workbook

@@ -1,7 +1,10 @@
 # main.py - 启动入口
 import sys
 import os
+
 from pathlib import Path
+import warnings
+warnings.filterwarnings("ignore", category=UserWarning, module="openpyxl")
 
 # 添加项目根目录到sys.path，确保能找到各个模块
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -2,11 +2,12 @@
 import sys
 from pathlib import Path
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QComboBox, QToolBar, QStackedWidget,
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QLabel, QPushButton, QToolBar, QStackedWidget, QMenu,
+    QGraphicsDropShadowEffect, QFrame,
 )
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon, QPixmap, QFont
+from PySide6.QtGui import QIcon, QPixmap, QFont, QAction, QColor
 from utils.path_utils import get_resource_path
 from gui.rmt_page import RmtPage
 from gui.rmt_compare_page import RmtComparePage
@@ -15,250 +16,337 @@ from gui.profile_compare_page import ProfileComparePage
 from gui.error_summary_page import ErrorSummaryPage
 from gui.time_summary_page import TimeSummaryPage
 from gui.rmt_ch_page import RmtChPage
+from gui.yield_stats_page import YieldStatsPage
+
+
+class FuncCard(QPushButton):
+    """功能卡片：图标 + 标题 + 副标题，hover 浮起"""
+    def __init__(self, icon_text: str, title: str, subtitle: str,
+                 color: str, parent=None):
+        super().__init__(parent)
+        self.setMinimumSize(220, 130)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setStyleSheet(f"""
+            QPushButton {{
+                background: white;
+                border: 1px solid #e4e7ed;
+                border-radius: 10px;
+                text-align: left;
+                padding: 0px;
+            }}
+            QPushButton:hover {{
+                border: 1px solid {color};
+                background: #fafcff;
+            }}
+            QPushButton:pressed {{
+                background: #f0f5ff;
+            }}
+        """)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 14, 18, 14)
+        lay.setSpacing(6)
+
+        top = QHBoxLayout()
+        ic = QLabel(icon_text)
+        ic.setStyleSheet(f"font-size: 22px; color: {color};")
+        top.addWidget(ic)
+        top.addStretch()
+        lay.addLayout(top)
+
+        t = QLabel(title)
+        t.setStyleSheet("font-size: 15px; font-weight: bold; color: #303133;")
+        lay.addWidget(t)
+
+        s = QLabel(subtitle)
+        s.setStyleSheet("font-size: 12px; color: #909399;")
+        s.setWordWrap(True)
+        lay.addWidget(s)
+
+        # 阴影
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(12)
+        shadow.setOffset(0, 2)
+        shadow.setColor(QColor(0, 0, 0, 30))
+        self.setGraphicsEffect(shadow)
+
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("产品部数据分析工具")
         self.setMinimumSize(900, 700)
-        # 全局字体兜底
         self.setFont(QFont("Microsoft YaHei", 10))
+        self.setStyleSheet("QMainWindow { background: #f0f2f5; }")
 
-        # 图标
         icon_path = get_resource_path("icons/Tigo.ico")
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
 
-        # ===== 顶部工具栏：一级下拉框 + 二级下拉框 + 单次按钮 =====
+        # ===================== 顶部工具栏：仅 ☰ 菜单 =====================
         toolbar_widget = QWidget()
         toolbar_layout = QHBoxLayout(toolbar_widget)
         toolbar_layout.setContentsMargins(10, 6, 10, 6)
         toolbar_layout.setSpacing(8)
 
-        # 一级下拉框
-        self.stage_combo = QComboBox()
-        self.stage_combo.addItems(["量产数据分析", "研发阶段数据分析"])
-        self.stage_combo.setFixedWidth(160)
-        self.stage_combo.setFont(QFont("Microsoft YaHei", 10))
-        self.stage_combo.setStyleSheet("""
-            QComboBox {
-                padding: 4px 8px;
-                border: 1px solid #dcdfe6;
+        self.menu_btn = QPushButton("☰ 功能菜单")
+        self.menu_btn.setFont(QFont("Microsoft YaHei", 10))
+        self.menu_btn.setStyleSheet("""
+            QPushButton {
+                padding: 6px 14px;
+                border: 1px solid #67C23A;
                 border-radius: 4px;
+                color: #67C23A;
                 background: white;
             }
-            QComboBox::drop-down { border: none; width: 20px; }
-            QComboBox QAbstractItemView {
-                border: 1px solid #dcdfe6;
-                background: white;
-                selection-background-color: #ecf5ff;
-                selection-color: #409EFF;
-            }
+            QPushButton:hover { background: #f0f9eb; }
+            QPushButton::menu-indicator { image: none; }
         """)
-        self.stage_combo.currentIndexChanged.connect(self.on_stage_changed)
 
-        label_stage = QLabel("分析阶段:")
-        label_stage.setFont(QFont("Microsoft YaHei", 10))
-        toolbar_layout.addWidget(label_stage)
-        toolbar_layout.addWidget(self.stage_combo)
-        toolbar_layout.addSpacing(12)
+        self.app_menu = QMenu(self)
 
-        # 二级下拉框
-        self.func_combo = QComboBox()
-        self.func_combo.setFixedWidth(200)
-        self.func_combo.setFont(QFont("Microsoft YaHei", 10))
-        self.func_combo.setStyleSheet("""
-            QComboBox {
-                padding: 4px 8px;
-                border: 1px solid #dcdfe6;
-                border-radius: 4px;
-                background: white;
-            }
-            QComboBox::drop-down { border: none; width: 20px; }
-            QComboBox QAbstractItemView {
-                border: 1px solid #dcdfe6;
-                background: white;
-                selection-background-color: #ecf5ff;
-                selection-color: #409EFF;
-            }
-        """)
-        self.func_combo.currentIndexChanged.connect(self.on_func_changed)
+        self.act_yield = QAction("📊 良率统计", self)
+        self.act_yield.triggered.connect(self.open_yield_page)
+        self.app_menu.addAction(self.act_yield)
+        self.app_menu.addSeparator()
 
-        label_func = QLabel("功能:")
-        label_func.setFont(QFont("Microsoft YaHei", 10))
-        toolbar_layout.addWidget(label_func)
-        toolbar_layout.addWidget(self.func_combo)
-        toolbar_layout.addSpacing(20)
+        self.act_prod = QAction("🏭 量产数据分析", self)
+        self.act_prod.triggered.connect(lambda: self.open_stage_page("量产"))
+        self.app_menu.addAction(self.act_prod)
 
-        # 单次按钮
-        self.btn_single_rmt = QPushButton("单次RMT")
-        self.btn_single_rmt.clicked.connect(lambda: self.stacked.setCurrentIndex(5))
-        self.btn_single_profile = QPushButton("单次PROFILE")
-        self.btn_single_profile.clicked.connect(lambda: self.stacked.setCurrentIndex(6))
+        self.act_rd = QAction("🔬 研发数据分析", self)
+        self.act_rd.triggered.connect(lambda: self.open_stage_page("研发"))
+        self.app_menu.addAction(self.act_rd)
+        self.app_menu.addSeparator()
 
-        for btn in (self.btn_single_rmt, self.btn_single_profile):
-            btn.setFont(QFont("Microsoft YaHei", 10))
-            #btn.setEnabled(False)   # ← 新增：禁用
-            #btn.setToolTip("功能暂未开放")   # ← 可选：鼠标悬停提示
-            btn.setStyleSheet("""
-                QPushButton {
-                    padding: 5px 14px;
-                    border: 1px solid #409EFF;
-                    border-radius: 4px;
-                    color: #409EFF;
-                    background: white;
-                }
-                QPushButton:hover { background: #ecf5ff; }
-                QPushButton:pressed { background: #d9ecff; }
-            """)
-            toolbar_layout.addWidget(btn)
+        self.act_single_rmt = QAction("单次RMT", self)
+        self.act_single_rmt.triggered.connect(
+            lambda: self._goto_key("单次RMT"))
+        self.app_menu.addAction(self.act_single_rmt)
 
+        self.act_single_profile = QAction("单次PROFILE", self)
+        self.act_single_profile.triggered.connect(
+            lambda: self._goto_key("单次PROFILE"))
+        self.app_menu.addAction(self.act_single_profile)
+        self.app_menu.addSeparator()
+
+        self.act_min = QAction("最小化", self)
+        self.act_min.triggered.connect(self.showMinimized)
+        self.app_menu.addAction(self.act_min)
+        self.act_max = QAction("最大化/还原", self)
+        self.act_max.triggered.connect(self._toggle_max)
+        self.app_menu.addAction(self.act_max)
+        self.act_close = QAction("关闭", self)
+        self.act_close.triggered.connect(self.close)
+        self.app_menu.addAction(self.act_close)
+
+        self.menu_btn.setMenu(self.app_menu)
+        toolbar_layout.addWidget(self.menu_btn)
         toolbar_layout.addStretch()
 
         tb = QToolBar()
-        tb.setFont(QFont("Microsoft YaHei", 10))
         tb.setMovable(False)
         tb.addWidget(toolbar_widget)
         self.addToolBar(Qt.TopToolBarArea, tb)
 
-        # ---- QStackedWidget 容器 ----
+        # ===================== 中央堆叠 =====================
         self.stacked = QStackedWidget()
         self.setCentralWidget(self.stacked)
 
-        # ---- 索引0：欢迎页 ----
+        # 关键：key -> wrapper 映射（stack 里真正的 widget）
+        self.wrappers = {}
+
+        # ---- 欢迎页 ----
+        self.page_welcome = self._make_welcome()
+        self.stacked.addWidget(self.page_welcome)
+
+        # ---- 功能页（先创建原页面）----
+        pages = {
+            "量产-老化RMT":            RmtComparePage(),
+            "量产-老化PROFILE":        ProfileComparePage(),
+            "量产-检错信息汇总":        ErrorSummaryPage("量产"),
+            "量产-RMT结果分析(CH)":    RmtChPage(),
+            "量产-测试时间收集":        TimeSummaryPage("量产"),
+            "研发-检错信息汇总":        ErrorSummaryPage("研发"),
+            "研发-RMT结果分析(CH)":    RmtChPage(),
+            "研发-测试时间收集":        TimeSummaryPage("研发"),
+            "单次RMT":                RmtPage(),
+            "单次PROFILE":            ProfilePage(),
+        }
+        for key, page in pages.items():
+            wrapper = self._wrap_with_back(page, key)
+            self.stacked.addWidget(wrapper)
+            self.wrappers[key] = wrapper
+
+        # ---- 良率统计（独立，无返回栏）----
+        self.page_yield_stats = YieldStatsPage()
+        self.stacked.addWidget(self.page_yield_stats)
+
+        # ---- 阶段 hub（在功能页之后创建）----
+        self.page_prod_hub = self._make_stage_hub("量产")
+        self.page_rd_hub = self._make_stage_hub("研发")
+        self.stacked.addWidget(self.page_prod_hub)
+        self.stacked.addWidget(self.page_rd_hub)
+
+        self.stacked.setCurrentWidget(self.page_welcome)
+        self.statusBar().showMessage("请从左上角「☰ 功能菜单」选择功能")
+
+    # ===================== 欢迎页 =====================
+    def _make_welcome(self):
         welcome = QWidget()
-        welcome.setAttribute(Qt.WA_StyledBackground, True)
-        welcome.setStyleSheet("background: transparent;")
         layout = QVBoxLayout(welcome)
         layout.setAlignment(Qt.AlignCenter)
-
         img_path = get_resource_path("icons/Kimtigo.png")
         if img_path.exists():
             pixmap = QPixmap(str(img_path))
             if pixmap.width() > 800 or pixmap.height() > 600:
-                pixmap = pixmap.scaled(800, 600, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                pixmap = pixmap.scaled(800, 600, Qt.KeepAspectRatio,
+                                       Qt.SmoothTransformation)
             img_label = QLabel()
             img_label.setPixmap(pixmap)
             img_label.setAlignment(Qt.AlignCenter)
-            img_label.setAttribute(Qt.WA_TranslucentBackground)
-            img_label.setStyleSheet("background: transparent;")
             layout.addWidget(img_label)
         else:
-            label = QLabel("欢迎使用产品部数据分析工具\n\n请从顶部选择操作")
+            label = QLabel("欢迎使用产品部数据分析工具\n\n"
+                           "请从左上角「☰ 功能菜单」选择功能")
             label.setAlignment(Qt.AlignCenter)
             label.setStyleSheet("font-size: 20px; color: #555; padding: 100px;")
             layout.addWidget(label)
+        return welcome
 
-        self.stacked.addWidget(welcome)  # 索引0
-
-        # ---- 量产页面（索引1、2） ----
-        self.page_rmt_compare = RmtComparePage()
-        self.page_profile_compare = ProfileComparePage()
-        self.stacked.addWidget(self.page_rmt_compare)      # 索引1
-        self.stacked.addWidget(self.page_profile_compare)  # 索引2
-
-        # ---- 研发页面（索引3、4，占位） ----
-        self.page_rd_rmt = self._make_placeholder("研发阶段 - 老化RMT（待实现）")
-        self.page_rd_profile = self._make_placeholder("研发阶段 - 老化PROFILE（待实现）")
-        self.stacked.addWidget(self.page_rd_rmt)      # 索引3
-        self.stacked.addWidget(self.page_rd_profile)  # 索引4
-
-        # ---- 单次页面（索引5、6） ----
-        self.page_rmt = RmtPage()
-        self.page_profile = ProfilePage()
-        self.stacked.addWidget(self.page_rmt)      # 索引5
-        self.stacked.addWidget(self.page_profile)  # 索引6
-
-               # ---- 检错信息汇总（索引7、8） ----
-        self.page_error_summary_prod = ErrorSummaryPage("量产")   # 索引7
-        self.page_error_summary_rd = ErrorSummaryPage("研发")     # 索引8
-        self.stacked.addWidget(self.page_error_summary_prod)
-        self.stacked.addWidget(self.page_error_summary_rd)
-
-        # ---- RMT结果分析（CH通道）：研发（索引9） ----
-        self.page_rmt_ch = RmtChPage()                            # 索引9
-        self.stacked.addWidget(self.page_rmt_ch)
-
-        # ---- 测试时间收集：量产（索引10） ----
-        self.page_time_summary_prod = TimeSummaryPage("量产")     # 索引10
-        self.stacked.addWidget(self.page_time_summary_prod)
-
-        # ---- 测试时间收集：研发（索引11） ----
-        self.page_time_summary_rd = TimeSummaryPage("研发")       # 索引11
-        self.stacked.addWidget(self.page_time_summary_rd)
-
-        # ---- RMT结果分析（CH通道）：量产（索引12） ----
-        self.page_rmt_ch_prod = RmtChPage()                       # 索引12
-        self.stacked.addWidget(self.page_rmt_ch_prod)
-
-        self.stacked.setCurrentIndex(0)
-
-        # 初始化二级下拉框（默认量产）
-        self._refresh_func_combo(0)
-        self.on_func_changed(0)
-
-        self.statusBar().showMessage("请选择分析阶段或单次功能")
-
-    def _make_placeholder(self, text):
-        """生成占位页面"""
-        w = QWidget()
-        layout = QVBoxLayout(w)
-        label = QLabel(text)
-        label.setAlignment(Qt.AlignCenter)
-        label.setStyleSheet("font-size: 18px; color: #999;")
-        layout.addWidget(label)
-        return w
-
-    def _refresh_func_combo(self, stage_idx):
-        self.func_combo.blockSignals(True)
-        self.func_combo.clear()
-        if stage_idx == 0:
-            # 量产
-            self.func_combo.addItems([
-                "老化RMT",
-                "老化PROFILE",
-                "检错信息汇总",
-                "RMT结果分析（CH通道）",
-                "测试时间收集",
-            ])
+    # ===================== 阶段 hub（卡片式）=====================
+    def _make_stage_hub(self, stage_name: str):
+        if stage_name == "量产":
+            cards = [
+                ("⚙️", "老化RMT", "两轮RMT对比，输出差值统计",
+                 "量产-老化RMT", "#409EFF"),
+                ("📈", "老化PROFILE", "两轮Profile对比，输出偏离百分比",
+                 "量产-老化PROFILE", "#409EFF"),
+                ("⚠️", "检错信息汇总", "扫描ORT目录，汇总检错xlsx",
+                 "量产-检错信息汇总", "#E6A23C"),
+                ("📊", "RMT结果分析(CH)", "按CH通道汇总T0/结束时刻差值",
+                 "量产-RMT结果分析(CH)", "#E6A23C"),
+                ("⏱️", "测试时间收集", "汇总各工单测试时长",
+                 "量产-测试时间收集", "#67C23A"),
+            ]
         else:
-            # 研发
-            self.func_combo.addItems([
-                "检错信息汇总",
-                "RMT结果分析（CH通道）",
-                "测试时间收集",
-            ])
-        self.func_combo.setCurrentIndex(0)
-        self.func_combo.blockSignals(False)
+            cards = [
+                ("⚠️", "检错信息汇总", "扫描ORT目录，汇总检错xlsx",
+                 "研发-检错信息汇总", "#E6A23C"),
+                ("📊", "RMT结果分析(CH)", "按CH通道汇总T0/结束时刻差值",
+                 "研发-RMT结果分析(CH)", "#E6A23C"),
+                ("⏱️", "测试时间收集", "汇总各工单测试时长",
+                 "研发-测试时间收集", "#67C23A"),
+            ]
 
-    def on_func_changed(self, idx):
-        stage_idx = self.stage_combo.currentIndex()
-        if stage_idx == 0:
-            # 量产：0=老化RMT(1), 1=老化PROFILE(2), 2=检错汇总(7), 3=RMT-CH(12), 4=测试时间(10)
-            if idx == 0:
-                self.stacked.setCurrentIndex(1)
-            elif idx == 1:
-                self.stacked.setCurrentIndex(2)
-            elif idx == 2:
-                self.stacked.setCurrentIndex(7)
-            elif idx == 3:
-                self.stacked.setCurrentIndex(12)
-            else:
-                self.stacked.setCurrentIndex(10)
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(40, 30, 40, 30)
+        outer.setSpacing(24)
+
+        # 标题
+        title = QLabel(f"{stage_name}数据分析")
+        title.setStyleSheet("font-size: 24px; font-weight: bold; color: #303133;")
+        outer.addWidget(title)
+
+        subtitle = QLabel("请选择要执行的功能")
+        subtitle.setStyleSheet("font-size: 13px; color: #909399;")
+        outer.addWidget(subtitle)
+
+        # 卡片网格
+        grid_wrap = QWidget()
+        grid = QGridLayout(grid_wrap)
+        grid.setSpacing(18)
+        cols = 3
+        for i, (icon, name, desc, key, color) in enumerate(cards):
+            card = FuncCard(icon, name, desc, color)
+            card.clicked.connect(lambda _=False, k=key: self._goto_key(k))
+            grid.addWidget(card, i // cols, i % cols)
+
+        outer.addWidget(grid_wrap)
+        outer.addStretch()
+
+        # 返回
+        back = QPushButton("← 返回首页")
+        back.setFixedSize(120, 32)
+        back.setStyleSheet("""
+            QPushButton {
+                border: 1px solid #dcdfe6;
+                border-radius: 4px;
+                color: #606266;
+                background: white;
+            }
+            QPushButton:hover { border-color: #409EFF; color: #409EFF; }
+        """)
+        back.clicked.connect(
+            lambda: self.stacked.setCurrentWidget(self.page_welcome))
+        outer.addWidget(back, alignment=Qt.AlignLeft)
+        return page
+
+    # ===================== 返回栏包装 =====================
+    def _wrap_with_back(self, content_widget: QWidget, key: str) -> QWidget:
+        wrapper = QWidget()
+        lay = QVBoxLayout(wrapper)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+
+        bar = QFrame()
+        bar.setStyleSheet(
+            "background: #ffffff; border-bottom: 1px solid #e4e7ed;")
+        bar_lay = QHBoxLayout(bar)
+        bar_lay.setContentsMargins(12, 6, 12, 6)
+
+        back_btn = QPushButton("← 返回功能选择")
+        back_btn.setCursor(Qt.PointingHandCursor)
+        back_btn.setStyleSheet("""
+            QPushButton {
+                border: none;
+                color: #409EFF;
+                background: transparent;
+                padding: 4px 8px;
+                font-size: 13px;
+            }
+            QPushButton:hover { color: #66b1ff; }
+        """)
+        back_btn.clicked.connect(lambda: self._back_from_func(key))
+        bar_lay.addWidget(back_btn)
+        bar_lay.addStretch()
+
+        lay.addWidget(bar)
+        lay.addWidget(content_widget, 1)
+        return wrapper
+
+    # ===================== 跳转 =====================
+    def _goto_key(self, key: str):
+        wrapper = self.wrappers.get(key)
+        if wrapper is None:
+            self.statusBar().showMessage(f"未绑定功能：{key}")
+            return
+        self.stacked.setCurrentWidget(wrapper)
+        self.statusBar().showMessage(f"当前：{key}")
+
+    def _back_from_func(self, key: str):
+        if key.startswith("研发"):
+            self.stacked.setCurrentWidget(self.page_rd_hub)
+            self.statusBar().showMessage("当前：研发数据分析")
         else:
-            # 研发：0=检错汇总(8), 1=RMT-CH(9), 2=测试时间(11)
-            if idx == 0:
-                self.stacked.setCurrentIndex(8)
-            elif idx == 1:
-                self.stacked.setCurrentIndex(9)
-            else:
-                self.stacked.setCurrentIndex(11)
+            self.stacked.setCurrentWidget(self.page_prod_hub)
+            self.statusBar().showMessage("当前：量产数据分析")
 
-    def on_stage_changed(self, idx):
-        """一级下拉框切换：0=量产，1=研发"""
-        if idx == 0:
+    def open_yield_page(self):
+        self.stacked.setCurrentWidget(self.page_yield_stats)
+        self.page_yield_stats.ensure_data_dir()   # ★ 进入时检查
+        self.statusBar().showMessage("当前：良率统计")
+
+    def open_stage_page(self, stage):
+        if stage == "量产":
+            self.stacked.setCurrentWidget(self.page_prod_hub)
             self.statusBar().showMessage("当前：量产数据分析")
         else:
-            self.statusBar().showMessage("当前：研发阶段数据分析")
-        self._refresh_func_combo(idx)
-        self.on_func_changed(0)
+            self.stacked.setCurrentWidget(self.page_rd_hub)
+            self.statusBar().showMessage("当前：研发数据分析")
+
+    def _toggle_max(self):
+        if self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()

@@ -308,7 +308,7 @@ def build_headers(info: Dict) -> Tuple[List[List], List[Dict]]:
     构造表头 3 行 + 合并信息。
 
     合并规则：
-    - A1:A3 纵向合并（BMCip地址）
+    - A1:A3 纵向合并（BMC ip地址）
     - T0时刻/loopN/结束时刻 大标题：行1 横向跨列
     - pretest / posttest1 / posttest2：行2 横向跨 2 列
     - RMT（研发）：行2 横向跨 N 列，行3 填 1..N
@@ -334,9 +334,9 @@ def build_headers(info: Dict) -> Tuple[List[List], List[Dict]]:
     row3 = [None] * total_cols
     merges = []
 
-    # ---- A 列：BMCip地址（纵向） ----
-    row1[0] = "BMCip地址"
-    merges.append({"range": "A1:A3", "value": "BMCip地址"})
+    # ---- A 列：BMC IP地址（纵向） ----
+    row1[0] = "BMC IP地址"
+    merges.append({"range": "A1:A3", "value": "BMC IP地址"})
 
     col = 1
 

@@ -43,3 +43,22 @@ def find_named_folders(root_dir: Path, suffix: str) -> List[Path]:
     # 按数字排序
     folders.sort(key=lambda x: x[0])
     return [folder for _, folder in folders]
+
+def get_app_dir() -> Path:
+    """
+    返回程序可写目录：
+    - 打包后：exe 所在目录（可写，用于 config.json / 料号映射.json）
+    - 源码运行：项目根目录
+    注意：与 get_resource_path 不同，这里不返回 _MEIPASS 临时目录。
+    """
+    if getattr(sys, 'frozen', False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def get_config_path() -> Path:
+    return get_app_dir() / "config.json"
+
+
+def get_map_path() -> Path:
+    return get_app_dir() / "料号映射.json"
